@@ -1,15 +1,28 @@
 <?php
 /**
- * Kasir Galeri / Transaksi Penjualan Multi-Item (Staf Operasional & Pengelola Pusat).
+ * Kasir Galeri / Transaksi Penjualan Multi-Item.
+ * - Staf Operasional: Mengoperasikan kasir penjualan & melihat riwayat transaksi terbaru.
+ * - Pengelola Pusat: Hanya menerima & memantau Riwayat Transaksi Kasir Terbaru (real-time).
  * BR-01: jumlah_terjual > 0 dan <= stok_tercatat.
  * DC-01, DC-02, DC-03: Hitung total otomatis & simpan transaksi + item + kurangi stok secara ATOMIK.
  */
 
 require_once __DIR__ . '/../auth/cek_sesi.php';
 $pengguna = wajibPeran(['Pengelola Pusat', 'Staf Operasional']);
+$isStaf      = adalahStaf();
+$isPengelola = adalahPengelola();
 $pdo = getKoneksi();
 
+pastikanSkemaPenjualan($pdo);
+pastikanPerajinTunggal($pdo);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$isStaf) {
+        http_response_code(403);
+        setFlash('danger', 'Akses ditolak. Kasir penjualan hanya dapat digunakan oleh Staf Operasional.');
+        redirect('/pages/penjualan.php');
+    }
+
     if (!verifikasiCsrf()) {
         setFlash('danger', 'Token keamanan tidak valid. Silakan muat ulang halaman.');
         redirect('/pages/penjualan.php');
@@ -108,14 +121,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $idTransaksi = buatIdHarian($pdo, 'transaksi_penjualan', 'id_transaksi', 'PNJ', $tanggalTransaksi);
 
         $stmtTransaksi = $pdo->prepare(
-            'INSERT INTO transaksi_penjualan (id_transaksi, tanggal_transaksi, metode_bayar, total_bayar)
-             VALUES (:id_transaksi, :tanggal, :metode, :total)'
+            'INSERT INTO transaksi_penjualan (id_transaksi, tanggal_transaksi, metode_bayar, total_bayar, kasir_oleh)
+             VALUES (:id_transaksi, :tanggal, :metode, :total, :kasir)'
         );
         $stmtTransaksi->execute([
             ':id_transaksi' => $idTransaksi,
             ':tanggal'      => $tanggalTransaksi,
             ':metode'       => $metodeBayar,
             ':total'        => $totalBayar,
+            ':kasir'        => $pengguna['nama_pengguna'],
         ]);
 
         $stmtItem = $pdo->prepare(
@@ -156,29 +170,74 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$daftarProduk = $pdo->query(
-    'SELECT p.id_produk, p.nama_produk, p.kategori, p.satuan, p.harga_jual, p.stok_tercatat, m.nama_perajin
-     FROM produk_kerajinan p
-     JOIN perajin_mitra m ON m.id_perajin = p.id_perajin
-     ORDER BY (p.stok_tercatat > 0) DESC, p.nama_produk ASC'
-)->fetchAll();
-
 $riwayatTransaksi = $pdo->query(
-    'SELECT t.id_transaksi, t.tanggal_transaksi, t.metode_bayar, t.total_bayar, t.created_at,
+    "SELECT t.id_transaksi, t.tanggal_transaksi, t.metode_bayar, t.total_bayar, t.kasir_oleh, t.created_at,
             COUNT(i.id_item) AS jumlah_baris,
-            COALESCE(SUM(i.jumlah_terjual), 0) AS total_unit
+            COALESCE(SUM(i.jumlah_terjual), 0) AS total_unit,
+            GROUP_CONCAT(CONCAT(p.nama_produk, ' (', i.jumlah_terjual, ' ', p.satuan, ')') ORDER BY i.id_item SEPARATOR ', ') AS ringkasan_item
      FROM transaksi_penjualan t
      LEFT JOIN item_penjualan i ON i.id_transaksi = t.id_transaksi
-     GROUP BY t.id_transaksi, t.tanggal_transaksi, t.metode_bayar, t.total_bayar, t.created_at
+     LEFT JOIN produk_kerajinan p ON p.id_produk = i.id_produk
+     GROUP BY t.id_transaksi, t.tanggal_transaksi, t.metode_bayar, t.total_bayar, t.kasir_oleh, t.created_at
      ORDER BY t.tanggal_transaksi DESC, t.created_at DESC
-     LIMIT 20'
+     LIMIT 25"
 )->fetchAll();
 
-$judulHalaman = 'Kasir Penjualan Galeri';
+$ringkasanHariIni = $pdo->query(
+    'SELECT
+        COUNT(DISTINCT t.id_transaksi) AS jumlah_trx,
+        COALESCE(SUM(i.jumlah_terjual), 0) AS total_unit,
+        COALESCE((SELECT SUM(t2.total_bayar) FROM transaksi_penjualan t2 WHERE DATE(t2.tanggal_transaksi) = CURDATE()), 0) AS omzet_hari_ini
+     FROM transaksi_penjualan t
+     LEFT JOIN item_penjualan i ON i.id_transaksi = t.id_transaksi
+     WHERE DATE(t.tanggal_transaksi) = CURDATE()'
+)->fetch();
+
+if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
+    header('Content-Type: application/json; charset=UTF-8');
+    $rowsOut = [];
+    foreach ($riwayatTransaksi as $trx) {
+        $rowsOut[] = [
+            'id_transaksi'    => $trx['id_transaksi'],
+            'tanggal_raw'     => $trx['tanggal_transaksi'],
+            'tanggal_fmt'     => formatTanggalIndo($trx['tanggal_transaksi'], true),
+            'metode_bayar'    => $trx['metode_bayar'],
+            'kasir_oleh'      => $trx['kasir_oleh'] ?: 'staf',
+            'total_unit'      => (int) $trx['total_unit'],
+            'jumlah_baris'    => (int) $trx['jumlah_baris'],
+            'ringkasan_item'  => (string) ($trx['ringkasan_item'] ?? ''),
+            'total_bayar_fmt' => formatRupiah($trx['total_bayar']),
+            'nota_url'        => BASE_URL . '/pages/cetak_nota.php?jenis=penjualan&id=' . urlencode($trx['id_transaksi']),
+        ];
+    }
+    echo json_encode([
+        'server_time' => date('H:i:s'),
+        'summary_hari_ini' => [
+            'jumlah_trx' => (int) ($ringkasanHariIni['jumlah_trx'] ?? 0),
+            'total_unit' => (int) ($ringkasanHariIni['total_unit'] ?? 0),
+            'omzet_fmt'  => formatRupiah($ringkasanHariIni['omzet_hari_ini'] ?? 0),
+        ],
+        'transaksi' => $rowsOut,
+    ]);
+    exit;
+}
+
+$daftarProduk = [];
+if ($isStaf) {
+    $daftarProduk = $pdo->query(
+        'SELECT p.id_produk, p.nama_produk, p.kategori, p.satuan, p.harga_jual, p.stok_tercatat, m.nama_perajin
+         FROM produk_kerajinan p
+         JOIN perajin_mitra m ON m.id_perajin = p.id_perajin
+         ORDER BY (p.stok_tercatat > 0) DESC, p.nama_produk ASC'
+    )->fetchAll();
+}
+
+$judulHalaman = $isPengelola ? 'Riwayat Transaksi Kasir Terbaru' : 'Kasir Penjualan Galeri';
 $halamanAktif = 'penjualan';
 include __DIR__ . '/../includes/header.php';
 ?>
 
+<?php if ($isStaf): ?>
 <section class="card">
   <div class="card-header">
     <div>
@@ -281,12 +340,45 @@ include __DIR__ . '/../includes/header.php';
     </form>
   </div>
 </section>
+<?php else: ?>
+<section class="stats-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+  <div class="stat-card">
+    <div class="stat-label">Pesanan Kasir Hari Ini</div>
+    <div class="stat-value" id="kasirLiveJumlahTrx"><?= (int) ($ringkasanHariIni['jumlah_trx'] ?? 0) ?></div>
+    <div class="stat-note">Transaksi diterima oleh Staf Operasional hari ini</div>
+  </div>
 
-<section class="card">
+  <div class="stat-card">
+    <div class="stat-label">Unit Terjual Hari Ini</div>
+    <div class="stat-value" id="kasirLiveTotalUnit"><?= number_format((int) ($ringkasanHariIni['total_unit'] ?? 0), 0, ',', '.') ?> unit</div>
+    <div class="stat-note">Total barang kerajinan keluar melalui kasir</div>
+  </div>
+
+  <div class="stat-card" style="border-color: var(--accent-border); background-color: var(--accent-soft);">
+    <div class="stat-label" style="color: var(--accent);">Omzet Kasir Hari Ini</div>
+    <div class="stat-value" style="color: var(--accent);" id="kasirLiveOmzet"><?= formatRupiah($ringkasanHariIni['omzet_hari_ini'] ?? 0) ?></div>
+    <div class="stat-note">Terhubung real-time dengan kasir Staf</div>
+  </div>
+</section>
+<?php endif; ?>
+
+<section class="card" data-kasir-realtime-url="<?= e(BASE_URL) ?>/pages/penjualan.php?ajax=1">
   <div class="card-header">
     <div>
       <h2 class="card-title">Riwayat Transaksi Kasir Terbaru</h2>
-      <p class="card-subtitle">Daftar 20 transaksi penjualan terakhir di galeri.</p>
+      <p class="card-subtitle">
+        <?= $isPengelola
+            ? 'Mode pemantauan Pengelola Pusat — transaksi kasir hanya diinput oleh Staf Operasional dan diperbarui otomatis secara real-time.'
+            : 'Daftar 25 transaksi penjualan terakhir di galeri.' ?>
+      </p>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <span class="badge badge-success" id="kasirRealtimeBadge">
+        Live Real-Time · <span id="kasirLastUpdate"><?= e(date('H:i:s')) ?></span> WIB
+      </span>
+      <?php if ($isPengelola): ?>
+        <a href="<?= e(BASE_URL) ?>/pages/laporan.php" class="btn btn-secondary btn-sm">Buka Laporan Real-Time</a>
+      <?php endif; ?>
     </div>
   </div>
 
@@ -294,7 +386,8 @@ include __DIR__ . '/../includes/header.php';
     <input
       type="text"
       class="form-control search-input"
-      placeholder="Cari nomor transaksi atau metode bayar..."
+      id="searchRiwayatPenjualan"
+      placeholder="Cari nomor transaksi, produk, kasir, atau metode bayar..."
       data-table-search="#tabelRiwayatPenjualan"
     >
   </div>
@@ -305,25 +398,30 @@ include __DIR__ . '/../includes/header.php';
         <tr>
           <th>No. Transaksi</th>
           <th>Tanggal &amp; Waktu</th>
+          <th>Kasir</th>
           <th>Metode Bayar</th>
+          <th>Rincian Pesanan</th>
           <th class="text-right">Jumlah Item</th>
           <th class="text-right">Total Bayar</th>
           <th>Struk</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody id="tbodyRiwayatPenjualan">
         <?php if (empty($riwayatTransaksi)): ?>
           <tr>
-            <td colspan="6" class="empty-state">Belum ada transaksi penjualan tercatat.</td>
+            <td colspan="8" class="empty-state">Belum ada transaksi penjualan tercatat.</td>
           </tr>
         <?php else: ?>
           <?php foreach ($riwayatTransaksi as $trx):
-            $kataKunci = $trx['id_transaksi'] . ' ' . $trx['metode_bayar'] . ' ' . $trx['tanggal_transaksi'];
+            $kasirNama = $trx['kasir_oleh'] ?: 'staf';
+            $kataKunci = $trx['id_transaksi'] . ' ' . $trx['metode_bayar'] . ' ' . $trx['tanggal_transaksi'] . ' ' . $kasirNama . ' ' . ($trx['ringkasan_item'] ?? '');
           ?>
           <tr data-search="<?= e($kataKunci) ?>">
             <td><span class="kode-id"><?= e($trx['id_transaksi']) ?></span></td>
             <td><?= e(formatTanggalIndo($trx['tanggal_transaksi'], true)) ?></td>
+            <td><?= e($kasirNama) ?></td>
             <td><span class="badge badge-neutral"><?= e($trx['metode_bayar']) ?></span></td>
+            <td style="max-width: 260px; font-size: 12.5px; color: var(--text-muted);"><?= e($trx['ringkasan_item'] ?: '-') ?></td>
             <td class="text-right num"><?= (int) $trx['total_unit'] ?> unit (<?= (int) $trx['jumlah_baris'] ?> jenis)</td>
             <td class="text-right num"><strong><?= formatRupiah($trx['total_bayar']) ?></strong></td>
             <td>
@@ -332,7 +430,7 @@ include __DIR__ . '/../includes/header.php';
           </tr>
           <?php endforeach; ?>
           <tr class="js-empty-row" style="display: none;">
-            <td colspan="6" class="empty-state">Tidak ada transaksi yang cocok dengan pencarian.</td>
+            <td colspan="8" class="empty-state">Tidak ada transaksi yang cocok dengan pencarian.</td>
           </tr>
         <?php endif; ?>
       </tbody>

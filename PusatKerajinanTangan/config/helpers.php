@@ -414,7 +414,7 @@ function statusRestokBadge(string $status): array
 function statusPerajinBadge(string $status): array
 {
     if ($status === 'Sudah Diterima Galeri') {
-        return ['label' => 'Sudah Diterima Galeri', 'kelas' => 'badge-success'];
+        return ['label' => 'Barang Sudah Sampai · Dikonfirmasi Galeri', 'kelas' => 'badge-success'];
     }
     if ($status === 'Dalam Proses Pengiriman') {
         return ['label' => 'Dalam Proses Pengiriman', 'kelas' => 'badge-warning'];
@@ -423,6 +423,98 @@ function statusPerajinBadge(string $status): array
         return ['label' => 'Masih Dalam Proses Pengerjaan', 'kelas' => 'badge-neutral'];
     }
     return ['label' => 'Menunggu Konfirmasi Perajin', 'kelas' => 'badge-danger'];
+}
+
+/**
+ * Memastikan hanya terdapat 1 perajin mitra terpadu yang mencakup seluruh barang kerajinan,
+ * dan mengembalikan baris data perajin mitra tunggal tersebut.
+ */
+function pastikanPerajinTunggal(PDO $pdo): array
+{
+    static $perajinUtama = null;
+    if ($perajinUtama !== null) {
+        return $perajinUtama;
+    }
+
+    $daftar = $pdo->query('SELECT * FROM perajin_mitra ORDER BY id_perajin ASC')->fetchAll();
+
+    if (empty($daftar)) {
+        $stmtIns = $pdo->prepare(
+            'INSERT INTO perajin_mitra (id_perajin, nama_perajin, kategori_kriya, kontak_alamat)
+             VALUES (:id, :nama, :kategori, :kontak)'
+        );
+        $stmtIns->execute([
+            ':id'       => 'PRJ-001',
+            ':nama'     => 'Perajin Mitra RumahKriya',
+            ':kategori' => 'Semua Kategori Kriya',
+            ':kontak'   => '0812-2745-8810 | Sentra Kriya Nusantara (Anyaman, Batik, Gerabah, Ukiran & Tenun)',
+        ]);
+        $perajinUtama = $pdo->query('SELECT * FROM perajin_mitra ORDER BY id_perajin ASC LIMIT 1')->fetch();
+        return $perajinUtama;
+    }
+
+    $utama = $daftar[0];
+    if (count($daftar) > 1) {
+        $idUtama = $utama['id_perajin'];
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('UPDATE produk_kerajinan SET id_perajin = :id_utama WHERE id_perajin <> :id_cek')
+                ->execute([':id_utama' => $idUtama, ':id_cek' => $idUtama]);
+            $pdo->prepare('UPDATE penerimaan_kerajinan SET id_perajin = :id_utama WHERE id_perajin <> :id_cek')
+                ->execute([':id_utama' => $idUtama, ':id_cek' => $idUtama]);
+            if ($pdo->query("SHOW TABLES LIKE 'permintaan_restok'")->fetch()) {
+                $pdo->prepare('UPDATE permintaan_restok SET id_perajin = :id_utama WHERE id_perajin <> :id_cek')
+                    ->execute([':id_utama' => $idUtama, ':id_cek' => $idUtama]);
+            }
+            $pdo->exec('UPDATE pengguna SET id_perajin = NULL WHERE id_perajin IS NOT NULL');
+            $pdo->prepare('DELETE FROM perajin_mitra WHERE id_perajin <> :id_utama')
+                ->execute([':id_utama' => $idUtama]);
+
+            $pdo->prepare(
+                'UPDATE perajin_mitra
+                 SET nama_perajin = :nama,
+                     kategori_kriya = :kategori,
+                     kontak_alamat = :kontak
+                 WHERE id_perajin = :id'
+            )->execute([
+                ':nama'     => 'Perajin Mitra RumahKriya',
+                ':kategori' => 'Semua Kategori Kriya',
+                ':kontak'   => '0812-2745-8810 | Sentra Kriya Nusantara (Anyaman, Batik, Gerabah, Ukiran & Tenun)',
+                ':id'       => $idUtama,
+            ]);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+        }
+        $utama = $pdo->prepare('SELECT * FROM perajin_mitra WHERE id_perajin = :id LIMIT 1');
+        $utama->execute([':id' => $idUtama]);
+        $perajinUtama = $utama->fetch();
+        return $perajinUtama;
+    }
+
+    $perajinUtama = $utama;
+    return $perajinUtama;
+}
+
+/**
+ * Memastikan kolom tambahan pada tabel transaksi_penjualan tersedia otomatis.
+ */
+function pastikanSkemaPenjualan(PDO $pdo): void
+{
+    static $sudah = false;
+    if ($sudah) {
+        return;
+    }
+
+    $cekKolom = $pdo->query("SHOW COLUMNS FROM `transaksi_penjualan` LIKE 'kasir_oleh'")->fetch();
+    if (!$cekKolom) {
+        $pdo->exec("ALTER TABLE `transaksi_penjualan` ADD COLUMN `kasir_oleh` VARCHAR(50) DEFAULT NULL AFTER `total_bayar`");
+    }
+
+    $sudah = true;
 }
 
 /**
@@ -441,6 +533,7 @@ function pastikanTabelRestok(PDO $pdo): void
             `id_produk` VARCHAR(10) NOT NULL,
             `id_perajin` VARCHAR(10) NOT NULL,
             `jumlah_diminta` INT NOT NULL,
+            `jumlah_disanggupi` INT DEFAULT NULL,
             `jumlah_diterima` INT NOT NULL DEFAULT 0,
             `catatan` VARCHAR(255) DEFAULT NULL,
             `status_restok` VARCHAR(20) NOT NULL DEFAULT 'Menunggu Barang',
@@ -467,6 +560,7 @@ function pastikanTabelRestok(PDO $pdo): void
     );
 
     $kolomTambahan = [
+        'jumlah_disanggupi'      => "ALTER TABLE `permintaan_restok` ADD COLUMN `jumlah_disanggupi` INT DEFAULT NULL AFTER `jumlah_diminta`",
         'status_perajin'         => "ALTER TABLE `permintaan_restok` ADD COLUMN `status_perajin` VARCHAR(50) NOT NULL DEFAULT 'Menunggu Konfirmasi Perajin' AFTER `status_restok`",
         'progres_pengerjaan'     => "ALTER TABLE `permintaan_restok` ADD COLUMN `progres_pengerjaan` VARCHAR(255) DEFAULT NULL AFTER `status_perajin`",
         'info_pengiriman'        => "ALTER TABLE `permintaan_restok` ADD COLUMN `info_pengiriman` VARCHAR(255) DEFAULT NULL AFTER `progres_pengerjaan`",

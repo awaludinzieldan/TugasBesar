@@ -79,7 +79,7 @@ include __DIR__ . '/../includes/header.php';
     <?php elseif ($jenis === 'penerimaan'): ?>
       <a href="<?= e(BASE_URL) ?>/pages/penerimaan.php" class="btn btn-secondary">Kembali ke Penerimaan Masuk</a>
     <?php else: ?>
-      <a href="<?= e(BASE_URL) ?>/pages/penjualan.php" class="btn btn-secondary">Transaksi Kasir Baru</a>
+      <a href="<?= e(BASE_URL) ?>/pages/penjualan.php" class="btn btn-secondary"><?= adalahPengelola() ? 'Kembali ke Riwayat Transaksi' : 'Transaksi Kasir Baru' ?></a>
     <?php endif; ?>
   </div>
   <button type="button" onclick="window.print()" class="btn btn-primary">Cetak <?= $jenis === 'penerimaan' ? 'Tanda Terima' : 'Struk' ?></button>
@@ -171,7 +171,7 @@ include __DIR__ . '/../includes/header.php';
       </tr>
       <tr>
         <td style="color: var(--text-muted);">Petugas Kasir</td>
-        <td><?= e($pengguna['nama_pengguna']) ?> (<?= e($pengguna['peran_akses']) ?>)</td>
+        <td><?= e(!empty($dataNota['kasir_oleh']) ? $dataNota['kasir_oleh'] : ($pengguna['nama_pengguna'] . ' (' . $pengguna['peran_akses'] . ')')) ?></td>
       </tr>
     </table>
 

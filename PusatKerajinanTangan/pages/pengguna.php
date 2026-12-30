@@ -8,6 +8,7 @@ require_once __DIR__ . '/../auth/cek_sesi.php';
 $pengguna = wajibPeran(['Pengelola Pusat']);
 $pdo = getKoneksi();
 pastikanSkemaPengguna($pdo);
+pastikanPerajinTunggal($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifikasiCsrf()) {
@@ -20,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($aksi === 'tambah') {
         $namaPengguna    = trim((string) ($_POST['nama_pengguna'] ?? ''));
         $peranAkses      = trim((string) ($_POST['peran_akses'] ?? 'Staf Operasional'));
-        $idPerajin       = trim((string) ($_POST['id_perajin'] ?? ''));
+        $idPerajin       = '';
         $kataSandi       = (string) ($_POST['kata_sandi'] ?? '');
         $konfirmasiSandi = (string) ($_POST['konfirmasi_sandi'] ?? '');
 
@@ -90,13 +91,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $daftarAkun = $pdo->query(
-    'SELECT u.id_pengguna, u.nama_pengguna, u.peran_akses, u.id_perajin, u.created_at, m.nama_perajin
+    'SELECT u.id_pengguna, u.nama_pengguna, u.peran_akses, u.id_perajin, u.created_at
      FROM pengguna u
-     LEFT JOIN perajin_mitra m ON m.id_perajin = u.id_perajin
      ORDER BY u.peran_akses ASC, u.nama_pengguna ASC'
 )->fetchAll();
-
-$daftarPerajin = $pdo->query('SELECT id_perajin, nama_perajin, kategori_kriya FROM perajin_mitra ORDER BY nama_perajin ASC')->fetchAll();
 
 $judulHalaman = 'Kelola Akun Pengguna';
 $halamanAktif = 'pengguna';
@@ -134,20 +132,10 @@ include __DIR__ . '/../includes/header.php';
 
         <div class="form-group">
           <label class="form-label" for="peran_akses">Peran Akses</label>
-          <select id="peran_akses" name="peran_akses" class="form-control" required data-toggle-perajin-target="#groupPerajinPengguna">
+          <select id="peran_akses" name="peran_akses" class="form-control" required>
             <option value="Staf Operasional">Staf Operasional</option>
             <option value="Pengelola Pusat">Pengelola Pusat</option>
-            <option value="Perajin">Perajin (Portal Progres &amp; Pengiriman)</option>
-          </select>
-        </div>
-
-        <div class="form-group" id="groupPerajinPengguna" style="display: none;">
-          <label class="form-label" for="id_perajin_pengguna">Cakupan Sanggar Perajin (Opsional)</label>
-          <select id="id_perajin_pengguna" name="id_perajin" class="form-control">
-            <option value="">Menyeluruh — Semua Sanggar Perajin (Disarankan)</option>
-            <?php foreach ($daftarPerajin as $m): ?>
-              <option value="<?= e($m['id_perajin']) ?>">Khusus: <?= e($m['nama_perajin']) ?> (<?= e($m['kategori_kriya']) ?>)</option>
-            <?php endforeach; ?>
+            <option value="Perajin">Perajin (Mencakup Semua Barang Kerajinan)</option>
           </select>
         </div>
 
@@ -262,10 +250,8 @@ include __DIR__ . '/../includes/header.php';
                 <span class="badge <?= $akun['peran_akses'] === 'Pengelola Pusat' ? 'badge-success' : ($akun['peran_akses'] === 'Perajin' ? 'badge-warning' : 'badge-neutral') ?>">
                   <?= e($akun['peran_akses']) ?>
                 </span>
-                <?php if (!empty($akun['nama_perajin'])): ?>
-                  <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 3px;"><?= e($akun['nama_perajin']) ?></div>
-                <?php elseif ($akun['peran_akses'] === 'Perajin'): ?>
-                  <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 3px;">Menyeluruh (Semua Sanggar)</div>
+                <?php if ($akun['peran_akses'] === 'Perajin'): ?>
+                  <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 3px;">Mencakup Semua Barang Kerajinan</div>
                 <?php endif; ?>
               </td>
               <td><?= e(formatTanggalIndo($akun['created_at'])) ?></td>

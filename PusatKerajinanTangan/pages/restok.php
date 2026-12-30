@@ -11,6 +11,7 @@ $isPengelola = adalahPengelola();
 $pdo = getKoneksi();
 
 pastikanTabelRestok($pdo);
+pastikanPerajinTunggal($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifikasiCsrf()) {
@@ -185,7 +186,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Perbarui progres permintaan_restok & beri informasi penerimaan ke Perajin
             $totalDiterimaBaru = (int) $restok['jumlah_diterima'] + $jumlahDatang;
-            $statusBaru = $totalDiterimaBaru >= (int) $restok['jumlah_diminta'] ? 'Selesai' : 'Diterima Sebagian';
+            $targetRestok = ($restok['jumlah_disanggupi'] !== null && (int) $restok['jumlah_disanggupi'] > 0)
+                ? (int) $restok['jumlah_disanggupi']
+                : (int) $restok['jumlah_diminta'];
+            $statusBaru = $totalDiterimaBaru >= $targetRestok ? 'Selesai' : 'Diterima Sebagian';
             $penerimaLabel = $pengguna['nama_pengguna'] . ' (' . $pengguna['peran_akses'] . ')';
             $waktuTerima = date('Y-m-d H:i:s');
 
@@ -288,7 +292,10 @@ $produkStokRendah = array_filter($daftarProduk, function ($p) {
 $jumlahMenunggu = count($daftarRestokAktif);
 $totalUnitBelumDatang = 0;
 foreach ($daftarRestokAktif as $row) {
-    $totalUnitBelumDatang += max(0, (int) $row['jumlah_diminta'] - (int) $row['jumlah_diterima']);
+    $targetRow = ($row['jumlah_disanggupi'] !== null && (int) $row['jumlah_disanggupi'] > 0)
+        ? (int) $row['jumlah_disanggupi']
+        : (int) $row['jumlah_diminta'];
+    $totalUnitBelumDatang += max(0, $targetRow - (int) $row['jumlah_diterima']);
 }
 
 $judulHalaman = 'Barang Perlu Restok';
@@ -518,7 +525,11 @@ include __DIR__ . '/../includes/header.php';
           </tr>
         <?php else: ?>
           <?php foreach ($daftarRestokAktif as $item):
-            $sisaDiminta = max(1, (int) $item['jumlah_diminta'] - (int) $item['jumlah_diterima']);
+            $targetItem = ($item['jumlah_disanggupi'] !== null && (int) $item['jumlah_disanggupi'] > 0)
+                ? (int) $item['jumlah_disanggupi']
+                : (int) $item['jumlah_diminta'];
+            $diubahPerajin = $item['jumlah_disanggupi'] !== null && $targetItem !== (int) $item['jumlah_diminta'];
+            $sisaDiminta = max(1, $targetItem - (int) $item['jumlah_diterima']);
             $badge = statusRestokBadge($item['status_restok']);
             $kataKunci = $item['id_restok'] . ' ' . $item['nama_produk'] . ' ' . $item['kategori'] . ' ' . $item['nama_perajin'];
           ?>
@@ -544,8 +555,12 @@ include __DIR__ . '/../includes/header.php';
               <strong><?= (int) $item['stok_tercatat'] ?></strong> <?= e($item['satuan']) ?>
             </td>
             <td class="text-right num">
-              <div><strong><?= (int) $item['jumlah_diterima'] ?> / <?= (int) $item['jumlah_diminta'] ?></strong> <?= e($item['satuan']) ?></div>
-              <span style="font-size: 12px; color: var(--terracotta);">Sisa: <?= $sisaDiminta ?> <?= e($item['satuan']) ?></span>
+              <div><strong><?= (int) $item['jumlah_diterima'] ?> / <?= $targetItem ?></strong> <?= e($item['satuan']) ?></div>
+              <?php if ($diubahPerajin): ?>
+                <div style="font-size: 11.5px; color: var(--text-muted);">Diminta awal: <?= (int) $item['jumlah_diminta'] ?> <?= e($item['satuan']) ?></div>
+                <span class="badge badge-warning" style="margin-top: 3px;">Disanggupi Perajin: <?= $targetItem ?></span>
+              <?php endif; ?>
+              <div style="font-size: 12px; color: var(--terracotta); margin-top: 2px;">Sisa: <?= $sisaDiminta ?> <?= e($item['satuan']) ?></div>
             </td>
             <td style="max-width: 260px;">
               <span class="badge <?= e($badge['kelas']) ?>"><?= e($badge['label']) ?></span>
@@ -639,15 +654,22 @@ include __DIR__ . '/../includes/header.php';
           </tr>
         <?php else: ?>
           <?php foreach ($riwayatRestokSelesai as $s):
-            $badgeSelesai = statusRestokBadge($s['status_restok']);
+            $targetS = ($s['jumlah_disanggupi'] !== null && (int) $s['jumlah_disanggupi'] > 0)
+                ? (int) $s['jumlah_disanggupi']
+                : (int) $s['jumlah_diminta'];
           ?>
           <tr>
             <td><span class="kode-id"><?= e($s['id_restok']) ?></span></td>
             <td><?= e(formatTanggalIndo($s['tanggal_permintaan'])) ?></td>
             <td><strong><?= e($s['nama_produk']) ?></strong></td>
             <td><?= e($s['nama_perajin']) ?></td>
-            <td class="text-right num"><strong><?= (int) $s['jumlah_diterima'] ?> / <?= (int) $s['jumlah_diminta'] ?></strong> <?= e($s['satuan']) ?></td>
-            <td><span class="badge <?= e($badgeSelesai['kelas']) ?>"><?= e($badgeSelesai['label']) ?></span></td>
+            <td class="text-right num">
+              <strong><?= (int) $s['jumlah_diterima'] ?> / <?= $targetS ?></strong> <?= e($s['satuan']) ?>
+              <?php if (!empty($s['diterima_oleh'])): ?>
+                <div style="font-size: 11.5px; color: var(--text-muted);">Oleh: <?= e($s['diterima_oleh']) ?></div>
+              <?php endif; ?>
+            </td>
+            <td><span class="badge badge-success">Barang Sudah Sampai (Selesai)</span></td>
           </tr>
           <?php endforeach; ?>
         <?php endif; ?>

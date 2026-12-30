@@ -5,8 +5,11 @@
 
 require_once __DIR__ . '/../auth/cek_sesi.php';
 $pengguna = wajibPeran(['Pengelola Pusat', 'Staf Operasional']);
+$isStaf      = adalahStaf();
+$isPengelola = adalahPengelola();
 
 $pdo = getKoneksi();
+pastikanPerajinTunggal($pdo);
 
 // Ringkasan angka utama
 $ringkasan = $pdo->query(
@@ -67,7 +70,12 @@ include __DIR__ . '/../includes/header.php';
       Pantau ketersediaan stok perajin mitra, catat barang masuk, dan layani transaksi kasir galeri dalam satu tempat.
     </p>
     <div class="toolbar-group">
-      <a href="<?= e(BASE_URL) ?>/pages/penjualan.php" class="btn btn-primary btn-sm">Buka Kasir Galeri</a>
+      <?php if ($isStaf): ?>
+        <a href="<?= e(BASE_URL) ?>/pages/penjualan.php" class="btn btn-primary btn-sm">Buka Kasir Galeri</a>
+      <?php else: ?>
+        <a href="<?= e(BASE_URL) ?>/pages/penjualan.php" class="btn btn-primary btn-sm">Riwayat Transaksi Kasir</a>
+        <a href="<?= e(BASE_URL) ?>/pages/laporan.php" class="btn btn-secondary btn-sm">Laporan Real-Time</a>
+      <?php endif; ?>
       <a href="<?= e(BASE_URL) ?>/pages/produk.php" class="btn btn-secondary btn-sm">Lihat Katalog Produk</a>
     </div>
   </div>
@@ -86,7 +94,7 @@ include __DIR__ . '/../includes/header.php';
   <div class="stat-card">
     <div class="stat-label">Perajin Mitra Aktif</div>
     <div class="stat-value"><?= $totalPerajin ?></div>
-    <div class="stat-note">Pemasok karya kriya lokal</div>
+    <div class="stat-note">1 perajin mencakup semua kategori kriya</div>
   </div>
 
   <div class="stat-card <?= ((int) ($ringkasan['perlu_restock'] ?? 0)) > 0 ? 'stat-alert' : '' ?>">
@@ -127,7 +135,7 @@ include __DIR__ . '/../includes/header.php';
         placeholder="Cari produk, kategori, atau perajin..."
         data-table-search="#tabelStokDasbor"
       >
-      <a href="<?= e(BASE_URL) ?>/pages/penerimaan.php" class="btn btn-primary btn-sm">Catat Penerimaan Masuk</a>
+      <a href="<?= e(BASE_URL) ?>/pages/penerimaan.php" class="btn btn-primary btn-sm">Riwayat Penerimaan Masuk</a>
     </div>
 
     <div class="table-responsive">
@@ -191,7 +199,7 @@ include __DIR__ . '/../includes/header.php';
         <h2 class="card-title">Transaksi Penjualan Terbaru</h2>
         <p class="card-subtitle">Aktivitas kasir galeri terkini.</p>
       </div>
-      <a href="<?= e(BASE_URL) ?>/pages/penjualan.php" class="btn btn-primary btn-sm">Buka Kasir</a>
+      <a href="<?= e(BASE_URL) ?>/pages/penjualan.php" class="btn btn-primary btn-sm"><?= $isStaf ? 'Buka Kasir' : 'Lihat Riwayat' ?></a>
     </div>
 
     <div class="table-responsive">

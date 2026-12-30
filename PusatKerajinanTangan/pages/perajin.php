@@ -1,14 +1,15 @@
 <?php
 /**
- * Kelola Data Perajin Mitra (CRUD Lengkap — Khusus Pengelola Pusat).
- * Menangani pembatasan ON DELETE RESTRICT secara ramah Bahasa Indonesia.
+ * Kelola Data Perajin Mitra Tunggal (Khusus Pengelola Pusat).
+ * Sistem hanya menggunakan 1 perajin mitra terpadu yang mencakup seluruh barang kerajinan.
  */
 
 require_once __DIR__ . '/../auth/cek_sesi.php';
 $pengguna = wajibPeran(['Pengelola Pusat']);
 $pdo = getKoneksi();
 
-// Proses simpan (tambah / ubah) dan hapus
+$perajinUtama = pastikanPerajinTunggal($pdo);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifikasiCsrf()) {
         setFlash('danger', 'Token keamanan tidak valid. Silakan muat ulang halaman.');
@@ -17,84 +18,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $aksi = $_POST['aksi'] ?? '';
 
-    if ($aksi === 'tambah' || $aksi === 'ubah') {
-        $idPerajin     = trim((string) ($_POST['id_perajin'] ?? ''));
+    if ($aksi === 'ubah') {
         $namaPerajin   = trim((string) ($_POST['nama_perajin'] ?? ''));
-        $kategoriKriya = trim((string) ($_POST['kategori_kriya'] ?? ''));
+        $kategoriKriya = trim((string) ($_POST['kategori_kriya'] ?? 'Semua Kategori Kriya'));
         $kontakAlamat  = trim((string) ($_POST['kontak_alamat'] ?? ''));
 
-        if ($namaPerajin === '' || $kategoriKriya === '') {
-            setFlash('warning', 'Nama perajin dan kategori kriya wajib diisi.');
-            redirect('/pages/perajin.php' . ($aksi === 'ubah' && $idPerajin !== '' ? '?edit=' . urlencode($idPerajin) : ''));
+        if ($namaPerajin === '') {
+            setFlash('warning', 'Nama perajin wajib diisi.');
+            redirect('/pages/perajin.php');
+        }
+
+        if ($kategoriKriya === '') {
+            $kategoriKriya = 'Semua Kategori Kriya';
         }
 
         try {
-            if ($aksi === 'tambah') {
-                $idBaru = buatIdMaster($pdo, 'perajin_mitra', 'id_perajin', 'PRJ-', 3);
-                $stmt = $pdo->prepare(
-                    'INSERT INTO perajin_mitra (id_perajin, nama_perajin, kategori_kriya, kontak_alamat)
-                     VALUES (:id, :nama, :kategori, :kontak)'
-                );
-                $stmt->execute([
-                    ':id'       => $idBaru,
-                    ':nama'     => $namaPerajin,
-                    ':kategori' => $kategoriKriya,
-                    ':kontak'   => $kontakAlamat,
-                ]);
-                setFlash('success', "Perajin mitra \"$namaPerajin\" ($idBaru) berhasil ditambahkan.");
-            } else {
-                $stmt = $pdo->prepare(
-                    'UPDATE perajin_mitra
-                     SET nama_perajin = :nama, kategori_kriya = :kategori, kontak_alamat = :kontak
-                     WHERE id_perajin = :id'
-                );
-                $stmt->execute([
-                    ':id'       => $idPerajin,
-                    ':nama'     => $namaPerajin,
-                    ':kategori' => $kategoriKriya,
-                    ':kontak'   => $kontakAlamat,
-                ]);
-                setFlash('success', "Data perajin mitra \"$namaPerajin\" berhasil diperbarui.");
-            }
+            $stmt = $pdo->prepare(
+                'UPDATE perajin_mitra
+                 SET nama_perajin = :nama, kategori_kriya = :kategori, kontak_alamat = :kontak
+                 WHERE id_perajin = :id'
+            );
+            $stmt->execute([
+                ':id'       => $perajinUtama['id_perajin'],
+                ':nama'     => $namaPerajin,
+                ':kategori' => $kategoriKriya,
+                ':kontak'   => $kontakAlamat,
+            ]);
+            setFlash('success', "Profil perajin mitra \"$namaPerajin\" berhasil diperbarui.");
         } catch (PDOException $e) {
-            setFlash('danger', 'Gagal menyimpan data perajin mitra.');
+            setFlash('danger', 'Gagal menyimpan pembaruan data perajin mitra.');
         }
 
         redirect('/pages/perajin.php');
     }
 
-    if ($aksi === 'hapus') {
-        $idHapus = trim((string) ($_POST['id_perajin'] ?? ''));
-        if ($idHapus !== '') {
-            try {
-                $stmt = $pdo->prepare('DELETE FROM perajin_mitra WHERE id_perajin = :id');
-                $stmt->execute([':id' => $idHapus]);
-                setFlash('success', "Data perajin ($idHapus) berhasil dihapus.");
-            } catch (PDOException $e) {
-                setFlash('danger', pesanErrorRelasi($e, 'perajin'));
-            }
-        }
+    if ($aksi === 'tambah' || $aksi === 'hapus') {
+        setFlash('warning', 'Sistem hanya menggunakan 1 Perajin Mitra terpadu yang mencakup seluruh barang kerajinan.');
         redirect('/pages/perajin.php');
     }
 }
 
-// Mode edit jika ada parameter ?edit=
-$dataEdit = null;
-if (!empty($_GET['edit'])) {
-    $stmt = $pdo->prepare('SELECT * FROM perajin_mitra WHERE id_perajin = :id LIMIT 1');
-    $stmt->execute([':id' => trim((string) $_GET['edit'])]);
-    $dataEdit = $stmt->fetch() ?: null;
-}
-
-// Ambil seluruh daftar perajin beserta jumlah produknya
-$daftarPerajin = $pdo->query(
-    'SELECT m.id_perajin, m.nama_perajin, m.kategori_kriya, m.kontak_alamat,
+// Muat ulang data terbaru
+$stmtUtama = $pdo->prepare(
+    'SELECT m.*,
             (SELECT COUNT(*) FROM produk_kerajinan p WHERE p.id_perajin = m.id_perajin) AS jumlah_produk
      FROM perajin_mitra m
-     ORDER BY m.nama_perajin ASC'
-)->fetchAll();
+     WHERE m.id_perajin = :id
+     LIMIT 1'
+);
+$stmtUtama->execute([':id' => $perajinUtama['id_perajin']]);
+$perajin = $stmtUtama->fetch() ?: $perajinUtama;
 
-$opsiKategori = ['Anyaman Bambu', 'Batik Tulis', 'Gerabah & Keramik', 'Ukiran Kayu', 'Tenun Tradisional', 'Kulit & Logam', 'Lainnya'];
+// Daftar semua barang kerajinan yang dicakup oleh perajin tunggal ini
+$stmtProduk = $pdo->prepare(
+    'SELECT id_produk, nama_produk, kategori, satuan, harga_jual, stok_tercatat, batas_minimum
+     FROM produk_kerajinan
+     WHERE id_perajin = :id
+     ORDER BY kategori ASC, nama_produk ASC'
+);
+$stmtProduk->execute([':id' => $perajin['id_perajin']]);
+$daftarProduk = $stmtProduk->fetchAll();
 
 $judulHalaman = 'Data Perajin Mitra';
 $halamanAktif = 'perajin';
@@ -105,24 +88,22 @@ include __DIR__ . '/../includes/header.php';
   <section class="card">
     <div class="card-header">
       <div>
-        <h2 class="card-title"><?= $dataEdit ? 'Ubah Perajin Mitra' : 'Tambah Perajin Mitra' ?></h2>
-        <p class="card-subtitle"><?= $dataEdit ? 'Perbarui informasi perajin terdaftar.' : 'Daftarkan sanggar atau perajin lokal baru.' ?></p>
+        <h2 class="card-title">Profil Perajin Mitra Terpadu</h2>
+        <p class="card-subtitle">Hanya 1 perajin mitra yang mencakup seluruh produk dan kategori kerajinan di galeri.</p>
       </div>
     </div>
     <div class="card-body">
       <form method="post" action="<?= e(BASE_URL) ?>/pages/perajin.php">
         <?= csrfInput() ?>
-        <input type="hidden" name="aksi" value="<?= $dataEdit ? 'ubah' : 'tambah' ?>">
-        <?php if ($dataEdit): ?>
-          <input type="hidden" name="id_perajin" value="<?= e($dataEdit['id_perajin']) ?>">
-          <div class="form-group">
-            <label class="form-label">Kode Perajin</label>
-            <input type="text" class="form-control" value="<?= e($dataEdit['id_perajin']) ?>" readonly>
-          </div>
-        <?php endif; ?>
+        <input type="hidden" name="aksi" value="ubah">
 
         <div class="form-group">
-          <label class="form-label" for="nama_perajin">Nama Perajin / Sanggar</label>
+          <label class="form-label">Kode Perajin</label>
+          <input type="text" class="form-control" value="<?= e($perajin['id_perajin']) ?>" readonly>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="nama_perajin">Nama Perajin / Sentra Mitra</label>
           <input
             type="text"
             id="nama_perajin"
@@ -130,25 +111,23 @@ include __DIR__ . '/../includes/header.php';
             class="form-control"
             maxlength="100"
             required
-            placeholder="Misal: Sanggar Anyaman Pringgondani"
-            value="<?= e($dataEdit['nama_perajin'] ?? '') ?>"
+            placeholder="Misal: Perajin Mitra RumahKriya"
+            value="<?= e($perajin['nama_perajin'] ?? '') ?>"
           >
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="kategori_kriya">Kategori Kriya</label>
-          <select id="kategori_kriya" name="kategori_kriya" class="form-control" required>
-            <option value="">-- Pilih Kategori Kriya --</option>
-            <?php
-              $katTerpilih = $dataEdit['kategori_kriya'] ?? '';
-              foreach ($opsiKategori as $kat):
-            ?>
-              <option value="<?= e($kat) ?>" <?= $katTerpilih === $kat ? 'selected' : '' ?>><?= e($kat) ?></option>
-            <?php endforeach; ?>
-            <?php if ($katTerpilih !== '' && !in_array($katTerpilih, $opsiKategori, true)): ?>
-              <option value="<?= e($katTerpilih) ?>" selected><?= e($katTerpilih) ?></option>
-            <?php endif; ?>
-          </select>
+          <label class="form-label" for="kategori_kriya">Cakupan Kategori Kriya</label>
+          <input
+            type="text"
+            id="kategori_kriya"
+            name="kategori_kriya"
+            class="form-control"
+            maxlength="50"
+            required
+            value="<?= e($perajin['kategori_kriya'] ?: 'Semua Kategori Kriya') ?>"
+          >
+          <div class="form-hint">Mencakup seluruh kategori barang kerajinan di katalog galeri.</div>
         </div>
 
         <div class="form-group">
@@ -158,14 +137,11 @@ include __DIR__ . '/../includes/header.php';
             name="kontak_alamat"
             class="form-control"
             placeholder="Nomor telepon / WhatsApp dan alamat bengkel kerja"
-          ><?= e($dataEdit['kontak_alamat'] ?? '') ?></textarea>
+          ><?= e($perajin['kontak_alamat'] ?? '') ?></textarea>
         </div>
 
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary"><?= $dataEdit ? 'Simpan Perubahan' : 'Simpan Perajin' ?></button>
-          <?php if ($dataEdit): ?>
-            <a href="<?= e(BASE_URL) ?>/pages/perajin.php" class="btn btn-secondary">Batal</a>
-          <?php endif; ?>
+          <button type="submit" class="btn btn-primary">Simpan Profil Perajin</button>
         </div>
       </form>
     </div>
@@ -174,62 +150,60 @@ include __DIR__ . '/../includes/header.php';
   <section class="card">
     <div class="card-header">
       <div>
-        <h2 class="card-title">Daftar Perajin Mitra</h2>
-        <p class="card-subtitle">Total <?= count($daftarPerajin) ?> perajin mitra terdaftar.</p>
+        <h2 class="card-title">Barang Kerajinan yang Dicakup</h2>
+        <p class="card-subtitle">
+          <strong><?= e($perajin['nama_perajin']) ?></strong> mencakup
+          <strong><?= count($daftarProduk) ?> produk kerajinan</strong> dari seluruh kategori kriya.
+        </p>
       </div>
+      <a href="<?= e(BASE_URL) ?>/pages/produk.php" class="btn btn-secondary btn-sm">Kelola Katalog Produk</a>
     </div>
 
     <div class="table-toolbar">
       <input
         type="text"
         class="form-control search-input"
-        placeholder="Cari nama perajin, kategori, atau alamat..."
-        data-table-search="#tabelPerajin"
+        placeholder="Cari produk atau kategori kerajinan..."
+        data-table-search="#tabelProdukPerajin"
       >
     </div>
 
     <div class="table-responsive">
-      <table class="data-table" id="tabelPerajin">
+      <table class="data-table" id="tabelProdukPerajin">
         <thead>
           <tr>
             <th>Kode</th>
-            <th>Nama Perajin</th>
+            <th>Produk Kerajinan</th>
             <th>Kategori</th>
-            <th>Kontak &amp; Alamat</th>
-            <th class="text-right">Produk</th>
-            <th>Aksi</th>
+            <th class="text-right">Stok</th>
+            <th>Status</th>
           </tr>
         </thead>
         <tbody>
-          <?php if (empty($daftarPerajin)): ?>
+          <?php if (empty($daftarProduk)): ?>
             <tr>
-              <td colspan="6" class="empty-state">Belum ada data perajin mitra.</td>
+              <td colspan="5" class="empty-state">Belum ada produk kerajinan terdaftar.</td>
             </tr>
           <?php else: ?>
-            <?php foreach ($daftarPerajin as $row):
-              $kataKunci = $row['id_perajin'] . ' ' . $row['nama_perajin'] . ' ' . $row['kategori_kriya'] . ' ' . $row['kontak_alamat'];
+            <?php foreach ($daftarProduk as $p):
+              $status = statusStokProduk((int) $p['stok_tercatat'], (int) $p['batas_minimum']);
+              $kataKunci = $p['id_produk'] . ' ' . $p['nama_produk'] . ' ' . $p['kategori'];
             ?>
             <tr data-search="<?= e($kataKunci) ?>">
-              <td><span class="kode-id"><?= e($row['id_perajin']) ?></span></td>
-              <td><strong><?= e($row['nama_perajin']) ?></strong></td>
-              <td><span class="badge badge-neutral"><?= e($row['kategori_kriya']) ?></span></td>
-              <td style="max-width: 260px;"><?= e($row['kontak_alamat'] ?: '-') ?></td>
-              <td class="text-right num"><?= (int) $row['jumlah_produk'] ?></td>
+              <td><span class="kode-id"><?= e($p['id_produk']) ?></span></td>
               <td>
-                <div class="aksi-kolom">
-                  <a href="?edit=<?= urlencode($row['id_perajin']) ?>" class="btn btn-secondary btn-sm">Ubah</a>
-                  <form method="post" action="<?= e(BASE_URL) ?>/pages/perajin.php" onsubmit="return confirm('Hapus perajin mitra ini? Data yang memiliki riwayat produk/penerimaan tidak dapat dihapus.');">
-                    <?= csrfInput() ?>
-                    <input type="hidden" name="aksi" value="hapus">
-                    <input type="hidden" name="id_perajin" value="<?= e($row['id_perajin']) ?>">
-                    <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
-                  </form>
+                <div class="product-cell">
+                  <img src="<?= e(fotoProduk($p['kategori'])) ?>" alt="<?= e($p['nama_produk']) ?>" class="product-thumb">
+                  <strong><?= e($p['nama_produk']) ?></strong>
                 </div>
               </td>
+              <td><span class="badge badge-neutral"><?= e($p['kategori']) ?></span></td>
+              <td class="text-right num"><strong><?= (int) $p['stok_tercatat'] ?></strong> <?= e($p['satuan']) ?></td>
+              <td><span class="badge <?= e($status['kelas']) ?>"><?= e($status['label']) ?></span></td>
             </tr>
             <?php endforeach; ?>
             <tr class="js-empty-row" style="display: none;">
-              <td colspan="6" class="empty-state">Tidak ada perajin yang cocok dengan pencarian Anda.</td>
+              <td colspan="5" class="empty-state">Tidak ada produk yang cocok dengan pencarian Anda.</td>
             </tr>
           <?php endif; ?>
         </tbody>

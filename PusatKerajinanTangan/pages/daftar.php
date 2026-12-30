@@ -9,17 +9,8 @@ if (penggunaAktif() !== null) {
     redirect(adalahPerajin() ? '/pages/portal_perajin.php' : '/pages/dashboard.php');
 }
 
-$namaInput    = '';
-$peranInput   = 'Staf Operasional';
-$perajinInput = '';
-$daftarPerajin = [];
-
-try {
-    $pdo = getKoneksi();
-    $daftarPerajin = $pdo->query('SELECT id_perajin, nama_perajin, kategori_kriya FROM perajin_mitra ORDER BY nama_perajin ASC')->fetchAll();
-} catch (PDOException $e) {
-    $daftarPerajin = [];
-}
+$namaInput  = '';
+$peranInput = 'Staf Operasional';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifikasiCsrf()) {
@@ -29,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $namaInput       = trim((string) ($_POST['nama_pengguna'] ?? ''));
     $peranInput      = trim((string) ($_POST['peran_akses'] ?? 'Staf Operasional'));
-    $perajinInput    = trim((string) ($_POST['id_perajin'] ?? ''));
+    $perajinInput    = '';
     $kataSandi       = (string) ($_POST['kata_sandi'] ?? '');
     $konfirmasiSandi = (string) ($_POST['konfirmasi_sandi'] ?? '');
 
@@ -107,24 +98,11 @@ $flash = ambilFlash();
 
         <div class="form-group">
           <label class="form-label" for="peran_akses">Peran Akses</label>
-          <select id="peran_akses" name="peran_akses" class="form-control" required data-toggle-perajin-target="#groupPerajinTerkait">
+          <select id="peran_akses" name="peran_akses" class="form-control" required>
             <option value="Staf Operasional" <?= $peranInput === 'Staf Operasional' ? 'selected' : '' ?>>Staf Operasional (Kasir &amp; Barang Masuk)</option>
             <option value="Pengelola Pusat" <?= $peranInput === 'Pengelola Pusat' ? 'selected' : '' ?>>Pengelola Pusat (Akses Penuh)</option>
-            <option value="Perajin" <?= $peranInput === 'Perajin' ? 'selected' : '' ?>>Perajin (Info Restok, Progres &amp; Pengiriman)</option>
+            <option value="Perajin" <?= $peranInput === 'Perajin' ? 'selected' : '' ?>>Perajin (Mencakup Semua Barang Kerajinan)</option>
           </select>
-        </div>
-
-        <div class="form-group" id="groupPerajinTerkait" style="<?= $peranInput === 'Perajin' ? '' : 'display: none;' ?>">
-          <label class="form-label" for="id_perajin_akun">Cakupan Sanggar Perajin (Opsional)</label>
-          <select id="id_perajin_akun" name="id_perajin" class="form-control">
-            <option value="">Menyeluruh — Semua Sanggar Perajin (Disarankan)</option>
-            <?php foreach ($daftarPerajin as $m): ?>
-              <option value="<?= e($m['id_perajin']) ?>" <?= $perajinInput === $m['id_perajin'] ? 'selected' : '' ?>>
-                Khusus: <?= e($m['nama_perajin']) ?> (<?= e($m['kategori_kriya']) ?>)
-              </option>
-            <?php endforeach; ?>
-          </select>
-          <div class="form-hint">Pilih "Menyeluruh" agar satu akun Perajin dapat dipakai bersama oleh semua sanggar mitra.</div>
         </div>
 
         <div class="form-group">

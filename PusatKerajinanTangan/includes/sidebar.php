@@ -101,7 +101,7 @@ try {
           <rect x="2" y="5" width="20" height="14" rx="2"></rect>
           <line x1="2" y1="10" x2="22" y2="10"></line>
         </svg>
-        <span>Kasir Penjualan</span>
+        <span><?= $isPengelola ? 'Riwayat Transaksi Kasir' : 'Kasir Penjualan' ?></span>
       </a>
 
       <?php if ($isPengelola): ?>

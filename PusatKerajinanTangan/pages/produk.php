@@ -9,6 +9,7 @@ require_once __DIR__ . '/../auth/cek_sesi.php';
 $pengguna = wajibPeran(['Pengelola Pusat', 'Staf Operasional']);
 $isPengelola = adalahPengelola();
 $pdo = getKoneksi();
+$perajinTunggal = pastikanPerajinTunggal($pdo);
 
 // Tangani aksi CRUD khusus Pengelola Pusat
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -27,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($aksi === 'tambah' || $aksi === 'ubah') {
         $idProduk     = trim((string) ($_POST['id_produk'] ?? ''));
-        $idPerajin    = trim((string) ($_POST['id_perajin'] ?? ''));
+        $idPerajin    = $perajinTunggal['id_perajin'];
         $namaProduk   = trim((string) ($_POST['nama_produk'] ?? ''));
         $kategori     = trim((string) ($_POST['kategori'] ?? ''));
         $satuan       = trim((string) ($_POST['satuan'] ?? ''));
@@ -111,8 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Data perajin untuk dropdown (khusus Pengelola)
-$daftarPerajin = $pdo->query('SELECT id_perajin, nama_perajin, kategori_kriya FROM perajin_mitra ORDER BY nama_perajin ASC')->fetchAll();
+// Data perajin tunggal terpadu
+$daftarPerajin = [$perajinTunggal];
 
 // Mode edit
 $dataEdit = null;
@@ -217,18 +218,15 @@ include __DIR__ . '/../includes/header.php';
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="id_perajin">Perajin Mitra</label>
-          <select id="id_perajin" name="id_perajin" class="form-control" required>
-            <option value="">-- Pilih Perajin Mitra --</option>
-            <?php
-              $perajinDipilih = $dataEdit['id_perajin'] ?? '';
-              foreach ($daftarPerajin as $m):
-            ?>
-              <option value="<?= e($m['id_perajin']) ?>" <?= $perajinDipilih === $m['id_perajin'] ? 'selected' : '' ?>>
-                <?= e($m['nama_perajin']) ?> (<?= e($m['kategori_kriya']) ?>)
-              </option>
-            <?php endforeach; ?>
-          </select>
+          <label class="form-label" for="id_perajin_tampil">Perajin Mitra (Terpadu)</label>
+          <input type="hidden" name="id_perajin" value="<?= e($perajinTunggal['id_perajin']) ?>">
+          <input
+            type="text"
+            id="id_perajin_tampil"
+            class="form-control"
+            value="<?= e($perajinTunggal['nama_perajin']) ?> (<?= e($perajinTunggal['kategori_kriya']) ?>)"
+            readonly
+          >
         </div>
 
         <div class="form-group">

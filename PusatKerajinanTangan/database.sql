@@ -102,6 +102,7 @@ CREATE TABLE `transaksi_penjualan` (
   `tanggal_transaksi` DATETIME NOT NULL,
   `metode_bayar` VARCHAR(30) NOT NULL,
   `total_bayar` DECIMAL(15,2) NOT NULL,
+  `kasir_oleh` VARCHAR(50) DEFAULT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_transaksi`),
   KEY `idx_transaksi_tanggal` (`tanggal_transaksi`)
@@ -135,6 +136,7 @@ CREATE TABLE `permintaan_restok` (
   `id_produk` VARCHAR(10) NOT NULL,
   `id_perajin` VARCHAR(10) NOT NULL,
   `jumlah_diminta` INT NOT NULL,
+  `jumlah_disanggupi` INT DEFAULT NULL,
   `jumlah_diterima` INT NOT NULL DEFAULT 0,
   `catatan` VARCHAR(255) DEFAULT NULL,
   `status_restok` VARCHAR(20) NOT NULL DEFAULT 'Menunggu Barang',
@@ -173,35 +175,31 @@ INSERT INTO `pengguna` (`id_pengguna`, `nama_pengguna`, `kata_sandi`, `peran_aks
 ('USR-003', 'perajin', '$2y$10$SZrH35E2PJtZA4hRssREK.mMMLAA9J696ClpNCRbkZEhpSzXd/NNy', 'Perajin', NULL);
 
 INSERT INTO `perajin_mitra` (`id_perajin`, `nama_perajin`, `kategori_kriya`, `kontak_alamat`) VALUES
-('PRJ-001', 'Sanggar Anyaman Pringgondani', 'Anyaman Bambu', '0812-2745-8810 | Dusun Brajan, Minggir, Sleman, DIY'),
-('PRJ-002', 'Batik Tulis Sekar Arum', 'Batik Tulis', '0813-9012-4431 | Jl. Wijaya Kusuma No. 18, Laweyan, Surakarta'),
-('PRJ-003', 'Studio Gerabah Kasongan Jaya', 'Gerabah & Keramik', '0856-4321-7790 | Sentra Gerabah Kasongan, Bangunjiwo, Bantul'),
-('PRJ-004', 'Ukiran Kayu Jati Asri', 'Ukiran Kayu', '0811-2889-3304 | Jl. Soekarno-Hatta Km. 4, Tahunan, Jepara'),
-('PRJ-005', 'Kelompok Tenun Sinar Timur', 'Tenun Tradisional', '0821-3877-6520 | Desa Troso RT 03/RW 02, Pecangaan, Jepara');
+('PRJ-001', 'Perajin Mitra RumahKriya', 'Semua Kategori Kriya', '0812-2745-8810 | Sentra Kriya Nusantara (Anyaman, Batik, Gerabah, Ukiran & Tenun)');
 
 INSERT INTO `produk_kerajinan` (`id_produk`, `id_perajin`, `nama_produk`, `kategori`, `satuan`, `harga_jual`, `stok_tercatat`, `batas_minimum`) VALUES
 ('PRD-001', 'PRJ-001', 'Besek Bambu Hantaran Tutup Rapat', 'Anyaman Bambu', 'set', 45000.00, 28, 10),
 ('PRD-002', 'PRJ-001', 'Kap Lampu Anyaman Bambu Silinder', 'Anyaman Bambu', 'pcs', 135000.00, 5, 6),
-('PRD-003', 'PRJ-002', 'Kain Batik Tulis Motif Parang Seling', 'Batik Tulis', 'lembar', 425000.00, 12, 4),
-('PRD-004', 'PRJ-002', 'Syal Batik Tulis Sutra Alam', 'Batik Tulis', 'pcs', 185000.00, 3, 5),
-('PRD-005', 'PRJ-003', 'Vas Gerabah Terakota Leher Tinggi', 'Gerabah & Keramik', 'pcs', 95000.00, 16, 5),
-('PRD-006', 'PRJ-003', 'Set Cangkir Teko Tanah Liat', 'Gerabah & Keramik', 'set', 165000.00, 0, 4),
-('PRD-007', 'PRJ-004', 'Nampan Saji Kayu Jati Ukir Daun', 'Ukiran Kayu', 'pcs', 210000.00, 9, 4),
-('PRD-008', 'PRJ-004', 'Patung Hias Penari Tradisional Jati', 'Ukiran Kayu', 'pcs', 340000.00, 2, 3),
-('PRD-009', 'PRJ-005', 'Taplak Meja Tenun Ikat Motif Klasik', 'Tenun Tradisional', 'pcs', 175000.00, 14, 5),
-('PRD-010', 'PRJ-005', 'Sarung Bantal Tenun Troso (Isi 2)', 'Tenun Tradisional', 'set', 120000.00, 4, 5);
+('PRD-003', 'PRJ-001', 'Kain Batik Tulis Motif Parang Seling', 'Batik Tulis', 'lembar', 425000.00, 12, 4),
+('PRD-004', 'PRJ-001', 'Syal Batik Tulis Sutra Alam', 'Batik Tulis', 'pcs', 185000.00, 3, 5),
+('PRD-005', 'PRJ-001', 'Vas Gerabah Terakota Leher Tinggi', 'Gerabah & Keramik', 'pcs', 95000.00, 16, 5),
+('PRD-006', 'PRJ-001', 'Set Cangkir Teko Tanah Liat', 'Gerabah & Keramik', 'set', 165000.00, 0, 4),
+('PRD-007', 'PRJ-001', 'Nampan Saji Kayu Jati Ukir Daun', 'Ukiran Kayu', 'pcs', 210000.00, 9, 4),
+('PRD-008', 'PRJ-001', 'Patung Hias Penari Tradisional Jati', 'Ukiran Kayu', 'pcs', 340000.00, 2, 3),
+('PRD-009', 'PRJ-001', 'Taplak Meja Tenun Ikat Motif Klasik', 'Tenun Tradisional', 'pcs', 175000.00, 14, 5),
+('PRD-010', 'PRJ-001', 'Sarung Bantal Tenun Troso (Isi 2)', 'Tenun Tradisional', 'set', 120000.00, 4, 5);
 
 INSERT INTO `penerimaan_kerajinan` (`id_penerimaan`, `id_produk`, `id_perajin`, `jumlah_masuk`, `tanggal_terima`) VALUES
 ('TRM-261215-0001', 'PRD-001', 'PRJ-001', 20, '2026-12-15'),
-('TRM-261216-0001', 'PRD-003', 'PRJ-002', 8, '2026-12-16'),
-('TRM-261217-0001', 'PRD-005', 'PRJ-003', 12, '2026-12-17'),
-('TRM-261218-0001', 'PRD-007', 'PRJ-004', 6, '2026-12-18'),
-('TRM-261219-0001', 'PRD-009', 'PRJ-005', 10, '2026-12-19');
+('TRM-261216-0001', 'PRD-003', 'PRJ-001', 8, '2026-12-16'),
+('TRM-261217-0001', 'PRD-005', 'PRJ-001', 12, '2026-12-17'),
+('TRM-261218-0001', 'PRD-007', 'PRJ-001', 6, '2026-12-18'),
+('TRM-261219-0001', 'PRD-009', 'PRJ-001', 10, '2026-12-19');
 
-INSERT INTO `transaksi_penjualan` (`id_transaksi`, `tanggal_transaksi`, `metode_bayar`, `total_bayar`) VALUES
-('PNJ-261218-0001', '2026-12-18 10:25:00', 'QRIS', 600000.00),
-('PNJ-261219-0001', '2026-12-19 14:10:00', 'Tunai', 300000.00),
-('PNJ-261220-0001', '2026-12-20 16:40:00', 'Transfer', 765000.00);
+INSERT INTO `transaksi_penjualan` (`id_transaksi`, `tanggal_transaksi`, `metode_bayar`, `total_bayar`, `kasir_oleh`) VALUES
+('PNJ-261218-0001', '2026-12-18 10:25:00', 'QRIS', 600000.00, 'staf'),
+('PNJ-261219-0001', '2026-12-19 14:10:00', 'Tunai', 300000.00, 'staf'),
+('PNJ-261220-0001', '2026-12-20 16:40:00', 'Transfer', 765000.00, 'staf');
 
 INSERT INTO `item_penjualan` (`id_transaksi`, `id_produk`, `jumlah_terjual`, `harga_satuan`) VALUES
 ('PNJ-261218-0001', 'PRD-003', 1, 425000.00),
@@ -211,6 +209,6 @@ INSERT INTO `item_penjualan` (`id_transaksi`, `id_produk`, `jumlah_terjual`, `ha
 ('PNJ-261220-0001', 'PRD-003', 1, 425000.00),
 ('PNJ-261220-0001', 'PRD-008', 1, 340000.00);
 
-INSERT INTO `permintaan_restok` (`id_restok`, `id_produk`, `id_perajin`, `jumlah_diminta`, `jumlah_diterima`, `catatan`, `status_restok`, `status_perajin`, `progres_pengerjaan`, `info_pengiriman`, `dibuat_oleh`, `tanggal_permintaan`) VALUES
-('RST-261224-0001', 'PRD-006', 'PRJ-003', 10, 0, 'Stok habis, segera terima dari Studio Gerabah Kasongan Jaya', 'Menunggu Barang', 'Masih Dalam Proses Pengerjaan', '6 dari 10 set sedang tahap pembakaran akhir', 'Estimasi kirim 2 hari lagi', 'pengelola', '2026-12-24'),
-('RST-261224-0002', 'PRD-002', 'PRJ-001', 8, 0, 'Stok menipis, tambah untuk pajangan galeri', 'Menunggu Barang', 'Masih Dalam Proses Pengerjaan', '5 dari 8 pcs kap lampu selesai dianyam', 'Belum dikirim, menunggu 3 pcs finishing', 'pengelola', '2026-12-24');
+INSERT INTO `permintaan_restok` (`id_restok`, `id_produk`, `id_perajin`, `jumlah_diminta`, `jumlah_disanggupi`, `jumlah_diterima`, `catatan`, `status_restok`, `status_perajin`, `progres_pengerjaan`, `info_pengiriman`, `dibuat_oleh`, `tanggal_permintaan`) VALUES
+('RST-261224-0001', 'PRD-006', 'PRJ-001', 10, NULL, 0, 'Stok habis, segera terima dari Perajin Mitra RumahKriya', 'Menunggu Barang', 'Masih Dalam Proses Pengerjaan', '6 dari 10 set sedang tahap pembakaran akhir', 'Estimasi kirim 2 hari lagi', 'pengelola', '2026-12-24'),
+('RST-261224-0002', 'PRD-002', 'PRJ-001', 8, NULL, 0, 'Stok menipis, tambah untuk pajangan galeri', 'Menunggu Barang', 'Masih Dalam Proses Pengerjaan', '5 dari 8 pcs kap lampu selesai dianyam', 'Belum dikirim, menunggu 3 pcs finishing', 'pengelola', '2026-12-24');
